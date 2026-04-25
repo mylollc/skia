@@ -29,14 +29,22 @@ std::string Mangler::uniqueName(std::string_view baseName, SymbolTable* symbolTa
     // The inliner runs more than once, so the base name might already have been mangled and have a
     // prefix like "_123_x". Let's strip that prefix off to make the generated code easier to read.
     if (skstd::starts_with(baseName, '_')) {
-        // Determine if we have a string of digits.
+        // Determine if we have a string of digits. Bounds-checked: with an
+        // input like "_123" (no trailing underscore) the digit scan would
+        // otherwise read past baseName.end(), triggering MSVC debug
+        // string_view bounds assertion.
         int offset = 1;
-        while (isdigit(baseName[offset])) {
+        while (offset < static_cast<int>(baseName.size()) &&
+               isdigit(baseName[offset])) {
             ++offset;
         }
         // If we found digits, another underscore, and anything else, that's the mangler prefix.
-        // Strip it off.
-        if (offset > 1 && baseName[offset] == '_' && baseName[offset + 1] != '\0') {
+        // Strip it off. The "anything else" check on offset+1 also needs a
+        // bounds guard — "_123_" with nothing after would otherwise overrun.
+        if (offset > 1 &&
+            offset + 1 < static_cast<int>(baseName.size()) &&
+            baseName[offset] == '_' &&
+            baseName[offset + 1] != '\0') {
             baseName.remove_prefix(offset + 1);
         } else {
             // This name doesn't contain a mangler prefix, but it does start with an underscore.
